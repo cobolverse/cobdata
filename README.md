@@ -119,8 +119,8 @@ and sends 20,000 records through Apache Kafka and Confluent's schema registry.
 GnuCOBOL can't write EBCDIC, so those bytes are checked against a second
 implementation in Python and against hand-worked examples. Where GnuCOBOL and
 Enterprise COBOL lay a record out differently (slack bytes in tables, COMP-5
-sizes), cobdata's IBM rules come from the documentation and haven't been
-checked on z/OS. If a file from one comes out wrong, please open an issue.
+sizes), cobdata follows IBM's rules as we understand them, with
+unit tests only; none of it has been checked on z/OS yet. If a file from one comes out wrong, please open an issue.
 
 A 52 MB VB file of 400,000 orders takes about two seconds to become Parquet
 or Avro and four or five to come back, on one core.
