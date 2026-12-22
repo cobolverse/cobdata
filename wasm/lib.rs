@@ -9,7 +9,7 @@
 //!            "from": "data", "to": "jsonl", "fill": false}`
 //! Reply:   `{"error": "..."}` or `{"records": n, "notes": [...], "unknown": [...],
 //!            "listing": "...", "avro": {...}, "parquet": "...", "spans": [...],
-//!            "message": "hex"}`
+//!            "message": "hex", "page": [256 characters]}`
 //!
 //! `spans` says where every field of the first records is in the COBOL file.
 //! `message` is the first record as a Kafka message, with schema id 1.
@@ -113,6 +113,7 @@ fn run(req: &[u8], data: Vec<u8>) -> Result<(Json, Vec<u8>)> {
         "notes": l.notes,
         "unknown": report.unknown,
         "listing": l.listing(),
+        "page": (0..=255u8).map(|b| l.options.encoding.decode(&[b])).collect::<Vec<_>>(),
         "avro": avro::schema(&l.rec),
         "parquet": parquet::schema_text(&l.rec)?,
         "spans": spans(&l, &s, cobol)?,
