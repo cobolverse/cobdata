@@ -122,6 +122,10 @@ Enterprise COBOL lay a record out differently (slack bytes in tables, COMP-5
 sizes), cobdata follows IBM's rules as we understand them, with
 unit tests only; none of it has been checked on z/OS yet. If a file from one comes out wrong, please open an issue.
 
+GnuCOBOL 3.2 itself cuts the end off a record that has both SYNCHRONIZED slack
+and OCCURS DEPENDING ON when it writes one (3.1 doesn't), so with 3.2 the
+fuzzer leaves those out of the comparison.
+
 A 52 MB VB file of 400,000 orders takes about two seconds to become Parquet
 or Avro and four or five to come back, on one core.
 

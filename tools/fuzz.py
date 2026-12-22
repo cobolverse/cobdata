@@ -214,6 +214,25 @@ def build(f, v, ebcdic, out):
             build(c, item, ebcdic, out)
 
 
+def slack(f, v):
+    """How many of a record's bytes are SYNC's slack."""
+    def fields(f, v):
+        if f.children is None:
+            return len(raw(f, v, False))
+        return sum(fields(c, x) for c in f.children for x in (v[c.key()] if c.occurs else [v[c.key()]]))
+    out = bytearray()
+    build(f, v, False, out)
+    return len(out) - fields(f, v)
+
+
+def drops_slack(cobc):
+    """GnuCOBOL 3.2 leaves the slack out of the length of a record with
+    OCCURS DEPENDING ON, and so cuts that many bytes off its end when it
+    writes one. 3.1 doesn't. Such records can't be compared with it."""
+    version = subprocess.run([cobc, "--version"], capture_output=True, text=True).stdout.split("\n")[0]
+    return tuple(map(int, version.split()[-1].split(".")[:2])) >= (3, 2)
+
+
 def moves(f, v, subs, out):
     ref = f.name + (f"({', '.join(map(str, subs))})" if subs else "")
     if f.children is not None:
@@ -258,12 +277,16 @@ def plain(v):
     return v
 
 
-def one(seed, cobdata, cobc):
+def one(seed, cobdata, cobc, short):
+    """What is wrong, or None, and whether GnuCOBOL was left out."""
     r = random.Random(seed)
     rec = Maker(r).record()
     values = [value(rec, r) for _ in range(r.randint(1, 6))]
     want = plain(values)
     variable = rec.children[-1].odo is not None
+    skipped = bool(cobc and short and variable and slack(rec, values[0]))
+    if skipped:
+        cobc = None
     book = copybook(rec, [])
     tmp = tempfile.mkdtemp(prefix=f"cobdata-{seed}-")
     try:
@@ -313,9 +336,9 @@ def one(seed, cobdata, cobc):
                 for ext, load in READERS.items():
                     got = plain(load(path(f"o.{ext}")))
                     assert got == want, f"{ext} read by another library as\n{got}\nexpected\n{want}"
-        return None
+        return None, skipped
     except AssertionError as e:
-        return f"seed {seed} ({tmp}):\n" + "\n".join(book) + f"\n{e}"
+        return f"seed {seed} ({tmp}):\n" + "\n".join(book) + f"\n{e}", skipped
     finally:
         if sys.exc_info()[0] is None and not os.environ.get("KEEP"):
             shutil.rmtree(tmp, ignore_errors=True)
@@ -349,15 +372,19 @@ def main():
     seeds = range(int(first), int(last or first) + 1)
     if not a.cobc:
         print("no cobc: comparing with the Python reference only")
-    failed = 0
+    short = bool(a.cobc) and drops_slack(a.cobc)
+    failed = left_out = 0
     with concurrent.futures.ProcessPoolExecutor(a.jobs) as pool:
-        for bad in pool.map(one, seeds, *([x] * len(seeds) for x in (os.path.abspath(a.cobdata), a.cobc))):
+        for bad, skipped in pool.map(one, seeds, *([x] * len(seeds) for x in (os.path.abspath(a.cobdata), a.cobc, short))):
+            left_out += skipped
             if bad:
                 failed += 1
                 if failed <= 5:
                     print(bad + "\n")
     checked = ["GnuCOBOL"] * bool(a.cobc) + [{"parquet": "pyarrow", "avro": "fastavro"}[k] for k in READERS]
     print(f"{len(seeds) - failed} of {len(seeds)} copybooks agree (checked against {', '.join(checked) or 'the Python reference'})")
+    if left_out:
+        print(f"{left_out} of them not with GnuCOBOL: 3.2 cuts the end off records with SYNC and DEPENDING ON")
     return 1 if failed else 0
 
 
