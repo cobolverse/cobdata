@@ -333,7 +333,7 @@ pub fn read(f: &Field, raw: &[u8], o: &Options) -> std::result::Result<Value, St
             }))
         }
         Kind::National => {
-            let units = raw.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]]));
+            let units = raw.as_chunks().0.iter().map(|c| u16::from_be_bytes(*c));
             let s: String = char::decode_utf16(units).collect::<std::result::Result<_, _>>().map_err(|_| format!("{} is not UTF-16", to_hex(raw)))?;
             Ok(Value::Str(if o.keep_spaces { s } else { s.trim_end_matches(' ').to_string() }))
         }
