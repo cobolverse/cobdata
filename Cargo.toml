@@ -1,0 +1,32 @@
+[package]
+name = "cobdata"
+version = "0.1.0"
+edition = "2021"
+description = "Convert mainframe data files to JSON, CSV, Parquet, Avro or Kafka and back, using the COBOL copybook"
+license = "MIT"
+repository = "https://github.com/cobolverse/cobdata"
+keywords = ["cobol", "copybook", "ebcdic", "parquet", "kafka"]
+categories = ["command-line-utilities", "encoding"]
+exclude = ["site/", "wasm/"]
+
+[features]
+default = ["kafka"]
+# Kafka topics and the schema registry. Builds librdkafka from source (needs a C compiler and make).
+kafka = ["dep:rdkafka", "dep:ureq", "dep:base64"]
+# TLS and SASL to the brokers (needs OpenSSL's headers).
+kafka-ssl = ["kafka", "rdkafka/ssl"]
+
+[dependencies]
+cobfront = { git = "https://github.com/cobolverse/cobfront", rev = "a9465c345e4954381b3d42b26b77f76dacd946d0", default-features = false }
+flate2 = "1"
+lexopt = "0.3"
+parquet = { version = "60", default-features = false, features = ["snap", "flate2-rust_backened"] }
+serde = "1"
+serde_json = { version = "1", features = ["arbitrary_precision", "preserve_order"] }
+snap = "1"
+base64 = { version = "0.22", optional = true }
+rdkafka = { version = "0.40", default-features = false, features = ["libz"], optional = true }
+ureq = { version = "3", features = ["json"], optional = true }
+
+[profile.release]
+lto = "thin"

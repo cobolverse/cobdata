@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cobdata: mainframe files to JSON, CSV, Parquet, Avro and Kafka</title>
+<meta name="description" content="Give cobdata a COBOL copybook and an EBCDIC file and get JSON, CSV, Parquet, Avro or Kafka messages. It also goes the other way. Try it in the browser.">
+<meta property="og:title" content="cobdata">
+<meta property="og:description" content="Mainframe files, read by their copybook. To JSON, CSV, Parquet, Avro and Kafka, and back.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://cobolverse.github.io/cobdata/">
+<meta name="theme-color" content="#cfe2c8">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/ibm-plex-sans-condensed-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#desk">Skip to the converter</a>
+<header class="top">
+  <a class="mark" href="./">cobdata</a>
+  <nav>
+    <a href="#install">Install</a>
+    <a href="#chart">Code chart</a>
+    <a href="https://github.com/cobolverse/cobdata">GitHub</a>
+    <a href="https://cobolverse.github.io">cobolverse</a>
+  </nav>
+</header>
+
+<main>
+<section class="lead">
+  <h1>Mainframe files, read by their copybook</h1>
+  <p>cobdata turns an EBCDIC file into JSON, CSV, Parquet, Avro or Kafka messages, and turns those back into the same bytes. Edit the copybook, the output or a rule below and the other side follows.</p>
+</section>
+
+<section id="desk" aria-label="Converter">
+  <form id="controls" autocomplete="off">
+    <label class="wide">Example <select id="example"></select></label>
+    <label>Encoding <select id="encoding"></select></label>
+    <label>Records <select id="recfm">
+      <option value="f">fixed length</option><option value="v">V, with RDWs</option><option value="vb">VB, blocked</option>
+      <option value="odo">back to back</option><option value="gnucobol">GnuCOBOL variable</option>
+    </select></label>
+    <label class="file">Open your own data file<input type="file" id="open"></label>
+  </form>
+
+  <div class="panels">
+    <section class="panel" id="p-book">
+      <h2><label for="book">Copybook</label></h2>
+      <div class="edit"><pre id="book-marks" aria-hidden="true"></pre><textarea id="book" spellcheck="false" autocapitalize="off" wrap="off"></textarea></div>
+      <div class="rules">
+        <label for="when">Which view does a record use? One <code>--when</code> rule per line</label>
+        <textarea id="when" spellcheck="false" autocapitalize="off" wrap="off" rows="3"></textarea>
+      </div>
+    </section>
+
+    <section class="panel" id="p-data">
+      <h2>COBOL file <span id="size"></span></h2>
+      <div id="dump" tabindex="0" role="group" aria-label="Bytes of the COBOL file. Use the arrow keys to move between fields."></div>
+      <p class="tail"><button type="button" id="save-data">Download the file</button></p>
+    </section>
+
+    <section class="panel" id="p-out">
+      <h2 class="tabs" role="group" aria-label="Output format">
+        <button type="button" data-to="jsonl" aria-pressed="true">JSON</button>
+        <button type="button" data-to="csv" aria-pressed="false">CSV</button>
+        <button type="button" data-to="parquet" aria-pressed="false">Parquet</button>
+        <button type="button" data-to="avro" aria-pressed="false">Avro</button>
+        <button type="button" data-to="kafka" aria-pressed="false">Kafka</button>
+      </h2>
+      <div class="edit" id="text-out"><pre id="out-marks" aria-hidden="true"></pre><textarea id="out" spellcheck="false" autocapitalize="off" wrap="off" aria-label="Output. Edit it to change the COBOL file."></textarea></div>
+      <div id="schema-out" hidden></div>
+      <p class="tail"><button type="button" id="save-out">Download the output</button></p>
+    </section>
+  </div>
+  <p id="readout" aria-live="polite"></p>
+  <p id="status" role="status">Loading the converter…</p>
+</section>
+
+<section id="chart" class="split">
+  <div>
+    <h2>The code chart</h2>
+    <p>The same byte is a letter, a digit with a sign, or half a packed number, depending on the field it is in. That is why a file with packed or binary fields can't be translated from EBCDIC to ASCII character by character, and why cobdata wants the copybook.</p>
+    <p>The chart follows the encoding you pick above. Point at a byte in the file to find it here. cobdata knows 24 EBCDIC code pages, all with 256 different characters, so text comes back as exactly the bytes it was.</p>
+  </div>
+  <div class="chartbox"><table id="codes"></table></div>
+</section>
+
+<section id="install" class="split">
+  <div>
+    <h2>On the command line</h2>
+    <p>One Rust binary. The formats come from the file names, and any of them can be the input.</p>
+    <p>Files are read a record at a time. A 52&nbsp;MB VB file of 400,000 orders becomes Parquet in about two seconds on one core.</p>
+  </div>
+  <div class="code">
+<pre><b>cargo install --git https://github.com/cobolverse/cobdata</b></pre>
+<pre>cobdata convert -c orders.cpy --recfm vb \
+    --when 'CARD-DETAIL: PAY-BY-CARD' \
+    --when 'TRANSFER-DETAIL: PAY-BY-TRANSFER' \
+    <b>ORDERS.DATA orders.parquet</b></pre>
+<pre>cobdata convert -c orders.cpy … <b>orders.parquet ORDERS.NEW</b></pre>
+<pre>cobdata convert -c orders.cpy … --key order_id \
+    --brokers localhost:9092 --registry http://localhost:8081 \
+    <b>ORDERS.DATA kafka:orders</b></pre>
+  </div>
+</section>
+
+<section class="split">
+  <div>
+    <h2>Before you trust it with a file</h2>
+    <p>Real files hold fields nobody initialized and signs written three different ways. <code>cobdata check</code> converts every record there and back in memory and lists what would change, field by field.</p>
+  </div>
+  <div class="code">
+<pre><b>cobdata check -c orders.cpy … ORDERS.DATA</b>
+TOTAL: differs in 210 of 9000 records, first in record 7:
+    000099840f comes back as 000099840c
+CARD-EXPIRES: not a value in 3 of 9000 records, first in
+    record 841: it is blank, not a number
+8787 of 9000 records come back byte for byte</pre>
+  </div>
+</section>
+
+<section class="split">
+  <div>
+    <h2>How it is tested</h2>
+  </div>
+  <div>
+    <p>A fuzzer makes random copybooks and records. For each one, a COBOL program compiled with GnuCOBOL writes the file, and cobdata has to read the same values and write the same bytes. Parquet and Avro files are read again with pyarrow and fastavro. CI runs 300 of these on every change, and sends 20,000 records through a real Kafka broker and back.</p>
+    <p>GnuCOBOL can't write EBCDIC, so the EBCDIC bytes are checked against a second implementation in Python and against examples worked out by hand from IBM's formats. No z/OS system has been involved yet. If you have one and a file that comes out wrong, <a href="https://github.com/cobolverse/cobdata/issues">open an issue</a>.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <p>Part of <a href="https://cobolverse.github.io">cobolverse</a>. Copybooks are parsed by <a href="https://cobolverse.github.io/cobfront/">cobfront</a>. To read and write topics from inside a COBOL program, see <a href="https://cobolverse.github.io/kafkafh/">kafkafh</a>.</p>
+  <p>Your files stay in this page: the converter is WebAssembly and sends nothing anywhere.</p>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

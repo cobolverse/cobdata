@@ -1,0 +1,63 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: test-${{ hashFiles('Cargo.lock') }}
+      - run: cargo test --locked
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Without Kafka
+        run: cargo check --locked --no-default-features
+
+  # The release binary against GnuCOBOL, pyarrow and fastavro, then against a
+  # real Kafka broker and Confluent's schema registry.
+  others:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: release-${{ hashFiles('Cargo.lock') }}
+      - name: Start Kafka and the schema registry
+        run: |
+          docker run -d --name kafka --network host apache/kafka:3.9.1
+          docker run -d --name registry --network host \
+            -e SCHEMA_REGISTRY_HOST_NAME=localhost \
+            -e SCHEMA_REGISTRY_LISTENERS=http://0.0.0.0:8081 \
+            -e SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS=PLAINTEXT://localhost:9092 \
+            confluentinc/cp-schema-registry:7.9.2
+      - run: sudo apt-get update -q && sudo apt-get install -y -q gnucobol3
+      - run: pip install pyarrow==27.0.0 fastavro==1.14.0
+      - run: cargo build --release --locked
+      - name: 300 random copybooks, compared with GnuCOBOL, pyarrow and fastavro
+        run: python3 tools/fuzz.py --seeds 1-300
+      - name: Wait for the registry
+        run: timeout 90 sh -c 'until curl -fs localhost:8081/subjects; do sleep 1; done' || { docker logs registry | tail -50; exit 1; }
+      - name: 20,000 records through Kafka and back
+        run: tools/kafka-test.sh
+        env:
+          REGISTRY: http://localhost:8081
